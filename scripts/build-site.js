@@ -42,7 +42,19 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
 // The front door is meant to be found, so unlike reading pages it may be indexed.
 const indexable = (html) => html.replace('<meta name="robots" content="noindex, nofollow">\n', '');
-fs.writeFileSync(path.join(out, 'index.html'), indexable(render.home(links)));
+// The front door also gets a description and link-preview tags (shown when it is shared).
+const preview = `<meta name="description" content="A privacy-first reader: paste a link and get only the article&#39;s words, with no scripts, ads, trackers or cookies from the original site.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Scriptless">
+<meta property="og:description" content="A privacy-first reader: paste a link and get only the article&#39;s words, with no scripts, ads, trackers or cookies from the original site.">
+<meta property="og:url" content="https://patmendus.com/Scriptless/">
+<meta property="og:image" content="https://patmendus.com/assets/screenshots/scriptless.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="800">
+<meta name="twitter:card" content="summary_large_image">
+`;
+const withPreview = (html) => html.replace('</title>\n', `</title>\n${preview}`);
+fs.writeFileSync(path.join(out, 'index.html'), withPreview(indexable(render.home(links))));
 fs.writeFileSync(path.join(out, 'about.html'), indexable(render.about(links)));
 fs.copyFileSync(path.join(__dirname, '..', 'public', 'style.css'), path.join(out, 'style.css'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
