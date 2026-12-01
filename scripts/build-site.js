@@ -22,10 +22,15 @@ if (worker.protocol !== 'https:' && !isLocal) {
 }
 const origin = worker.origin;
 
+// An anonymous visit count for these two front-door pages only: a 1-pixel image from GoatCounter (no script,
+// no cookies, nothing about the visitor). Reading pages, served by the Worker, are never counted.
+const counter = (page) =>
+  `\n<img class="sr" src="https://patmendus.goatcounter.com/count?p=${encodeURIComponent(page)}" alt="" width="1" height="1">`;
+
 // GitHub Pages cannot set response headers, so the policy goes in a meta tag.
 // (frame-ancestors and sandbox are ignored in meta; the Worker's own pages send them as headers.)
 const csp = [
-  "default-src 'none'", "style-src 'self'", "img-src 'none'", "script-src 'none'", "connect-src 'none'",
+  "default-src 'none'", "style-src 'self'", "img-src https://patmendus.goatcounter.com", "script-src 'none'", "connect-src 'none'",
   "font-src 'none'", "object-src 'none'", "base-uri 'none'", `form-action ${origin}`,
 ].join('; ');
 
@@ -54,8 +59,8 @@ const preview = `<meta name="description" content="A privacy-first reader: paste
 <meta name="twitter:card" content="summary_large_image">
 `;
 const withPreview = (html) => html.replace('</title>\n', `</title>\n${preview}`);
-fs.writeFileSync(path.join(out, 'index.html'), withPreview(indexable(render.home(links))));
-fs.writeFileSync(path.join(out, 'about.html'), indexable(render.about(links)));
+fs.writeFileSync(path.join(out, 'index.html'), withPreview(indexable(render.home({ ...links, counter: counter('/Scriptless/') }))));
+fs.writeFileSync(path.join(out, 'about.html'), indexable(render.about({ ...links, counter: counter('/Scriptless/about.html') })));
 fs.copyFileSync(path.join(__dirname, '..', 'public', 'style.css'), path.join(out, 'style.css'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 console.log(`Built _site with forms posting to ${origin}/read`);

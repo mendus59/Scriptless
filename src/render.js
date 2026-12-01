@@ -7,7 +7,7 @@ function esc(s) {
 
 // Where links and forms point. The Node server and Worker use the defaults; the static
 // GitHub Pages build (scripts/build-site.js) points forms at the Worker instead.
-const DEFAULT_LINKS = { home: '/', about: '/about', css: '/style.css', read: '/read', cspMeta: '' };
+const DEFAULT_LINKS = { home: '/', about: '/about', css: '/style.css', read: '/read', cspMeta: '', counter: '' };
 
 function layout(title, body, { topForm = true, links = DEFAULT_LINKS } = {}) {
   const L = { ...DEFAULT_LINKS, ...links };
@@ -33,7 +33,7 @@ function layout(title, body, { topForm = true, links = DEFAULT_LINKS } = {}) {
 <main>
 ${body}
 </main>
-<footer class="foot">No scripts, no cookies, no logs. <a href="${esc(L.about)}">How it works</a></footer>
+<footer class="foot">No scripts, no cookies, no logs. <a href="${esc(L.about)}">How it works</a></footer>${L.counter}
 </body>
 </html>`;
 }
@@ -60,7 +60,7 @@ function about(links) {
 <h2>What your browser receives</h2>
 <p>A plain page of text made on the server. It contains no JavaScript, and a strict Content Security Policy forbids scripts, frames, images, fonts and connections to any other site, so even a mistake in the extractor cannot load anything.</p>
 <h2>What is kept</h2>
-<p>Nothing. There are no accounts, no cookies, no analytics and no access logs. Pages are not cached. Tracking parameters such as <code>utm_source</code>, <code>fbclid</code> and <code>gclid</code> are removed from every link before it is fetched or shown.</p>
+<p>Nothing about you. There are no accounts, no cookies, no access logs and no tracking of personal data. The two front-door pages on patmendus.com add one to an anonymous visit count; articles you read are never counted. Pages are not cached. Tracking parameters such as <code>utm_source</code>, <code>fbclid</code> and <code>gclid</code> are removed from every link before it is fetched or shown.</p>
 <h2>When a site refuses</h2>
 <p>Some publishers block requests from servers like this one, either with an error or with a "prove you are not a robot" page. When that happens, Scriptless reads the Internet Archive's most recent copy of the page instead and tells you so. The Archive sees which page was requested, but not who asked.</p>
 <h2>Links inside articles</h2>
