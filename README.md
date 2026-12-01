@@ -81,7 +81,7 @@ every redirect, and from every link in the article.
 **The Pages front door** is static HTML with no JavaScript and a meta Content Security Policy
 whose `form-action` allows only your Worker.
 
-**The server** keeps nothing. There is no access log, no analytics, no cache and no database.
+**The server** keeps nothing. There is no access log, no cache, no database and no tracking of personal data. The static front door on GitHub Pages (home and About) loads a 1-pixel [GoatCounter](https://www.goatcounter.com/) image for an anonymous visit count; reading pages are never counted.
 The main form uses POST so the address you read stays out of browser history and out of any
 proxy logs in front of the app. Links inside articles open through Scriptless (as `GET
 /read?url=...`) so following them stays private too. If you put Scriptless behind nginx,
