@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { safeFetch, FetchError } = require('./net');
 const { fetchWithFallback } = require('./archive');
+const { findCopies } = require('./copies');
 const { extract } = require('./extract');
 const render = require('./render');
 
@@ -61,7 +62,9 @@ async function handleRead(req, res, rawUrl, fetchOpts) {
   } catch (e) {
     const status = e instanceof FetchError ? e.status : 500;
     const msg = e instanceof FetchError ? e.message : 'Something went wrong while reading that page.';
-    send(res, status, render.error(msg, { original: e instanceof FetchError ? e.original : null }));
+    const original = e instanceof FetchError ? e.original : null;
+    const copies = original ? await findCopies((u, o = {}) => safeFetch(u, { ...fetchOpts, ...o }), original) : [];
+    send(res, status, render.error(msg, { original, copies }));
   } finally {
     active--;
   }

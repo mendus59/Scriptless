@@ -6,6 +6,7 @@
 
 import { validateTarget, FetchError, BROWSER_HEADERS } from './target.js';
 import { fetchWithFallback } from './archive.js';
+import { findCopies } from './copies.js';
 import { extract } from './extract.js';
 import * as render from './render.js';
 import { SECURITY_HEADERS } from './headers.js';
@@ -112,7 +113,9 @@ async function handleRead(raw, ctx) {
     return respond(render.article(extract(html, url), url, { archived }));
   } catch (e) {
     const fe = e instanceof FetchError;
-    return respond(render.error(fe ? e.message : 'Something went wrong while reading that page.', { original: fe ? e.original : null }), fe ? e.status : 500);
+    // Blocked and no usable Archive copy: look for the same article on another site.
+    const copies = fe && e.original ? await findCopies(safeFetch, e.original) : [];
+    return respond(render.error(fe ? e.message : 'Something went wrong while reading that page.', { original: fe ? e.original : null, copies }), fe ? e.status : 500);
   }
 }
 

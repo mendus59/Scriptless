@@ -265,3 +265,39 @@ test('when the availability API has nothing, the CDX index is asked, then the Ar
   assert.ok(asked.includes(saveUrl(page)));
   assert.match(render.error(err.message, { original: err.original }), /Original: <a href="https:\/\/www\.bloomberg\.com\/opinion\/articles\/x"/);
 });
+
+test('blocked articles: search for free copies elsewhere, skipping the blocker and paywall bypassers', async () => {
+  const { findCopies, headlineFromUrl } = require('../src/copies');
+  const render = require('../src/render');
+  const page = 'https://www.bloomberg.com/opinion/articles/2026-11-25/elissa-slotkin-shows-how-to-deal-with-trump-s-doj-stand-up-to-it';
+  assert.equal(headlineFromUrl(page), 'elissa slotkin shows how to deal with trump s doj stand up to it');
+  assert.equal(headlineFromUrl('https://news.example/world/some-big-story-headline-1234567.html'), 'some big story headline');
+
+  const ddg = (links) => `<html><body>${links.map(([u, t]) =>
+    `<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(u)}&rut=x">${t}</a></div>`).join('')}</body></html>`;
+  const asked = [];
+  const copies = await findCopies(async (u) => {
+    asked.push(u);
+    return { url: u, html: ddg([
+      [page, 'Elissa Slotkin Shows How to Deal With Trump’s DOJ - Bloomberg'],
+      ['https://archive.ph/abcd', 'Elissa Slotkin Shows How to Deal With Trump’s DOJ: Stand Up to It'],
+      ['https://www.bnnbloomberg.ca/opinion/slotkin-doj?utm_source=x', 'Elissa Slotkin shows how to deal with Trump’s DOJ: Stand up to it'],
+      ['https://cooking.example/pie', 'Best pumpkin pie recipe'],
+      ['javascript:alert(1)', 'Elissa Slotkin Shows How to Deal With Trump DOJ stand up'],
+    ]) };
+  }, page);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /^https:\/\/html\.duckduckgo\.com\/html\/\?q=elissa%20slotkin/);
+  assert.deepEqual(copies.map((c) => c.url), ['https://www.bnnbloomberg.ca/opinion/slotkin-doj']);
+
+  // First engine fails: fall back to the second. Nothing found: empty, never throws.
+  const mojeek = '<ul class="results-standard"><li><a class="title" href="https://news.example/slotkin">Elissa Slotkin shows how to deal with Trump DOJ: stand up to it</a></li></ul>';
+  const r2 = await findCopies(async (u) => { if (u.includes('duckduckgo')) throw new Error('blocked'); return { url: u, html: mojeek }; }, page);
+  assert.deepEqual(r2.map((c) => c.host), ['news.example']);
+  assert.deepEqual(await findCopies(async () => { throw new Error('down'); }, page), []);
+
+  const html = render.error('blocked', { original: page, copies: r2 });
+  assert.match(html, /The same article elsewhere/);
+  assert.match(html, /href="\/read\?url=https%3A%2F%2Fnews\.example%2Fslotkin"/);
+  assert.ok(!/<script/i.test(html));
+});
