@@ -87,7 +87,7 @@ async function safeFetch(input, opts = {}) {
     }
     if (res.status >= 400) throw new FetchError(`The site answered with an error (${res.status}).`, 502, res.status);
     const type = (res.headers.get('content-type') || '').toLowerCase();
-    if (!/text\/html|application\/xhtml\+xml/.test(type) && !(opts.json && /application\/json/.test(type))) {
+    if (!/text\/html|application\/xhtml\+xml/.test(type) && !(opts.json && /application\/json|text\/plain/.test(type))) {
       throw new FetchError('That address is not a web page (only HTML can be read).', 415);
     }
     return { url: u.href, html: decode(await readLimited(res), type) };
@@ -102,19 +102,23 @@ function normalizeInput(raw) {
   return s;
 }
 
-async function handleRead(raw) {
+async function handleRead(raw, ctx) {
   try {
-    const { url, html, archived } = await fetchWithFallback(safeFetch, normalizeInput(raw));
+    const background = (p) => {
+      const quiet = p.catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(quiet);
+    };
+    const { url, html, archived } = await fetchWithFallback(safeFetch, normalizeInput(raw), new Date(), { background });
     return respond(render.article(extract(html, url), url, { archived }));
   } catch (e) {
     const fe = e instanceof FetchError;
-    return respond(render.error(fe ? e.message : 'Something went wrong while reading that page.'), fe ? e.status : 500);
+    return respond(render.error(fe ? e.message : 'Something went wrong while reading that page.', { original: fe ? e.original : null }), fe ? e.status : 500);
   }
 }
 
 export default {
   // No logging, no analytics, no storage bindings. Nothing about a request outlives it.
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const u = new URL(request.url);
     const m = request.method;
     if (m === 'GET' && u.pathname === '/') return respond(render.home());
@@ -134,9 +138,9 @@ export default {
         } catch {
           return respond(render.error('Bad request.'), 400);
         }
-        return handleRead(form.get('url'));
+        return handleRead(form.get('url'), ctx);
       }
-      if (m === 'GET') return handleRead(u.searchParams.get('url'));
+      if (m === 'GET') return handleRead(u.searchParams.get('url'), ctx);
       return respond(render.error('Method not allowed.'), 405, undefined, { Allow: 'GET, POST' });
     }
     return respond(render.error('There is nothing here.'), 404);

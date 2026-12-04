@@ -164,7 +164,7 @@ test('blocked sites fall back to the Internet Archive copy', async () => {
     if (u.startsWith('https://archive.org/')) throw new FetchError('slow', 504);
     return { url: snap, html: '<p>archived</p>' };
   }, 'https://news.example/story', now);
-  assert.equal(asked[2], archiveUrl('https://news.example/story', '20261125073000'));
+  assert.equal(asked[3], archiveUrl('https://news.example/story', '20261125073000'));
   assert.equal(r.archived, '2026-11-17');
 
   // Archive has no copy.
@@ -232,4 +232,36 @@ test('subscriber-only articles say so, and free JSON-LD articleBody fills in JS-
   assert.ok(js.content.includes('only lives in structured data'));
   assert.ok(!/<script|x\(\)/.test(js.content));
   assert.doesNotMatch(render.article(js, 'https://news.example/j'), /subscriber-only/);
+});
+
+test('when the availability API has nothing, the CDX index is asked, then the Archive is asked to save it', async () => {
+  const { fetchWithFallback, lookupUrl, cdxUrl, saveUrl } = require('../src/archive');
+  const { FetchError } = require('../src/target');
+  const render = require('../src/render');
+  const page = 'https://www.bloomberg.com/opinion/articles/x';
+  const empty = '{"url":"x","archived_snapshots":{}}';
+
+  // CDX knows a capture the availability API missed.
+  let r = await fetchWithFallback(async (u) => {
+    if (u === page) throw new FetchError('no', 502, 403);
+    if (u === lookupUrl(page)) return { url: u, html: empty };
+    if (u === cdxUrl(page)) return { url: u, html: '[["timestamp"],["20261120010101"],["20261126020202"]]' };
+    return { url: `https://web.archive.org/web/20261126020202id_/${page}`, html: '<p>archived</p>' };
+  }, page);
+  assert.equal(r.archived, '2026-11-26');
+
+  // Neither knows one: ask Save Page Now in the background, and say so.
+  const asked = [];
+  const bg = [];
+  const err = await fetchWithFallback(async (u) => {
+    asked.push(u);
+    if (u === page) throw new FetchError('no', 502, 403);
+    if (u === cdxUrl(page)) return { url: u, html: '[]' };
+    return { url: u, html: empty };
+  }, page, new Date(), { background: (p) => bg.push(p) }).catch((e) => e);
+  assert.match(err.message, /no copy of it yet\. Scriptless has asked the Archive to save one/);
+  assert.equal(err.original, page);
+  assert.equal(bg.length, 1);
+  assert.ok(asked.includes(saveUrl(page)));
+  assert.match(render.error(err.message, { original: err.original }), /Original: <a href="https:\/\/www\.bloomberg\.com\/opinion\/articles\/x"/);
 });
