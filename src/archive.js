@@ -26,6 +26,16 @@ function lookupUrl(url) {
   return `https://archive.org/wayback/available?url=${encodeURIComponent(url)}`;
 }
 
+// The CDX index knows about captures the availability API often misses.
+function cdxUrl(url) {
+  return `https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(url)}&output=json&fl=timestamp&filter=statuscode:200&limit=-1`;
+}
+
+// Save Page Now: asks the Archive to capture the page, so a later read can use it.
+function saveUrl(url) {
+  return `https://web.archive.org/save/${url}`;
+}
+
 function snapshotDate(finalUrl) {
   const m = /web\.archive\.org\/web\/(\d{4})(\d{2})(\d{2})/.exec(finalUrl);
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
@@ -41,7 +51,7 @@ function reason(e) {
  * Returns { url, html, archived } where archived is the snapshot date (YYYY-MM-DD)
  * when the Archive copy was used, otherwise null.
  */
-async function fetchWithFallback(fetchPage, input, now = new Date()) {
+async function fetchWithFallback(fetchPage, input, now = new Date(), { background = (p) => p.catch(() => {}) } = {}) {
   let why;
   try {
     const r = await fetchPage(input);
@@ -55,6 +65,7 @@ async function fetchWithFallback(fetchPage, input, now = new Date()) {
   const original = cleanUrl(input).href;
   const host = new URL(original).hostname.replace(/^www\./, '');
   const refused = `${host} ${why}`;
+  const fail = (msg) => Object.assign(new FetchError(msg, 502), { original });
 
   // 1. Ask the Archive which snapshot is newest. If the lookup itself fails,
   //    fall through and ask for the snapshot closest to now directly.
@@ -68,8 +79,23 @@ async function fetchWithFallback(fetchPage, input, now = new Date()) {
   } catch {
     lookedUp = false;
   }
+  if (!ts) {
+    // The availability API regularly answers "nothing" for pages the Archive does have.
+    try {
+      const r = await fetchPage(cdxUrl(original), { json: true, timeoutMs: ARCHIVE_TIMEOUT_MS });
+      const rows = JSON.parse(r.html || '[]');
+      const last = Array.isArray(rows) && rows.length > 1 ? rows[rows.length - 1] : null;
+      lookedUp = true;
+      if (last && /^\d{14}$/.test(last[0])) ts = last[0];
+    } catch {
+      // Keep whatever the availability API told us.
+    }
+  }
   if (lookedUp && !ts) {
-    throw new FetchError(`${refused}, and the Internet Archive has no copy of it yet. Some publishers block reader services like this one.`, 502);
+    // Ask the Archive to capture it now, without making the reader wait for that.
+    // The Archive learns the address (it already did from the lookup), never the reader.
+    background(fetchPage(saveUrl(original), { timeoutMs: ARCHIVE_TIMEOUT_MS }));
+    throw fail(`${refused}, and the Internet Archive has no copy of it yet. Scriptless has asked the Archive to save one, so try again in a few minutes. If ${host} blocks the Archive too, this page cannot be read here.`);
   }
 
   // 2. Read that snapshot (or the one closest to now, if the lookup failed).
@@ -77,16 +103,13 @@ async function fetchWithFallback(fetchPage, input, now = new Date()) {
   try {
     r = await fetchPage(archiveUrl(original, ts || stamp(now)), { timeoutMs: ARCHIVE_TIMEOUT_MS });
   } catch (archiveErr) {
-    throw new FetchError(
-      `${refused}, and the Internet Archive copy could not be loaded either (${reason(archiveErr)}). Some publishers block reader services like this one.`,
-      502,
-    );
+    throw fail(`${refused}, and the Internet Archive copy could not be loaded either (${reason(archiveErr)}). Some publishers block reader services like this one.`);
   }
   // The Archive's crawler gets the same robot check sometimes; that copy is no use either.
   if (botWall(r.url, r.html)) {
-    throw new FetchError(`${refused}, and the Internet Archive only saved that same robot check. Some publishers block reader services like this one.`, 502);
+    throw fail(`${refused}, and the Internet Archive only saved that same robot check. Some publishers block reader services like this one.`);
   }
   return { url: original, html: r.html, archived: snapshotDate(r.url) || 'an unknown date' };
 }
 
-module.exports = { fetchWithFallback, archiveUrl, lookupUrl, snapshotDate, BLOCKED };
+module.exports = { fetchWithFallback, archiveUrl, lookupUrl, cdxUrl, saveUrl, snapshotDate, BLOCKED };

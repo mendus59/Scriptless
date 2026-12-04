@@ -61,7 +61,7 @@ async function handleRead(req, res, rawUrl, fetchOpts) {
   } catch (e) {
     const status = e instanceof FetchError ? e.status : 500;
     const msg = e instanceof FetchError ? e.message : 'Something went wrong while reading that page.';
-    send(res, status, render.error(msg));
+    send(res, status, render.error(msg, { original: e instanceof FetchError ? e.original : null }));
   } finally {
     active--;
   }

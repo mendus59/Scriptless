@@ -62,7 +62,7 @@ function about(links) {
 <h2>What is kept</h2>
 <p>Nothing about you. There are no accounts, no cookies, no access logs and no tracking of personal data. The two front-door pages on patmendus.com add one to an anonymous visit count; articles you read are never counted. Pages are not cached. Tracking parameters such as <code>utm_source</code>, <code>fbclid</code> and <code>gclid</code> are removed from every link before it is fetched or shown.</p>
 <h2>When a site refuses</h2>
-<p>Some publishers block requests from servers like this one, either with an error or with a "prove you are not a robot" page. When that happens, Scriptless reads the Internet Archive's most recent copy of the page instead and tells you so. The Archive sees which page was requested, but not who asked.</p>
+<p>Some publishers block requests from servers like this one, either with an error or with a "prove you are not a robot" page. When that happens, Scriptless reads the Internet Archive's most recent copy of the page instead and tells you so. If the Archive has no copy yet, Scriptless asks it to save one, so trying again a few minutes later can work. The Archive sees which page was requested, but not who asked.</p>
 <h2>Links inside articles</h2>
 <p>Links are rewritten to open through Scriptless too, so following them stays private. Images are replaced by their description.</p>
 <h2>Limits</h2>
@@ -94,11 +94,14 @@ function article(a, url, { archived = null } = {}) {
 </article>`);
 }
 
-function error(message) {
+function error(message, { original = null } = {}) {
+  const orig = original
+    ? `<p class="orig">Original: <a href="${esc(original)}" rel="noreferrer noopener" referrerpolicy="no-referrer">${esc(original)}</a> <span class="warn">(opens the real site, which can see you)</span></p>` : '';
   return layout('Could not read that page · Scriptless', `
 <section class="prose">
   <h1>Could not read that page</h1>
   <p>${esc(message)}</p>
+  ${orig}
   <p><a href="/">Try another link</a></p>
 </section>`);
 }
